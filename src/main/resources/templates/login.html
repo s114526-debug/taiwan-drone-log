@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>飛手登入 - 台灣空拍飛手平台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container mt-5" style="max-width: 420px;">
+    <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white text-center fw-bold">
+            飛手帳號登入
+        </div>
+        <div class="card-body p-4">
+            <div th:if="${param.error}" class="alert alert-danger py-2 small">
+                帳號或密碼錯誤，請重新輸入！
+            </div>
+            <div th:if="${param.registered}" class="alert alert-success py-2 small">
+                註冊成功！請使用剛才設定的帳號密碼登入。
+            </div>
+            <div th:if="${param.logout}" class="alert alert-info py-2 small">
+                您已安全登出。
+            </div>
+
+            <form th:action="@{/login}" method="post">
+                <div class="mb-3">
+                    <label class="form-label">飛手帳號</label>
+                    <input type="text" name="username" class="form-control" required autofocus>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">密碼</label>
+                    <input type="password" name="password" class="form-control" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 fw-bold">登入平台</button>
+            </form>
+
+            <div class="text-center mt-3 small">
+                還沒有帳號？<a href="/register" class="text-decoration-none">立即免費註冊飛手帳號</a><br>
+                <a href="/" class="text-muted text-decoration-none d-inline-block mt-2">← 返回空拍地圖首頁</a>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>台灣空拍飛手平台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        .map-wrapper {
+            position: relative;
+        }
+        #droneMap {
+            height: 500px;
+            width: 100%;
+            border-radius: 10px;
+            z-index: 1;
+        }
+        .map-search-box {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.97);
+            padding: 8px;
+            border-radius: 8px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.22);
+            width: 310px;
+        }
+        #placeSearchResults {
+            max-height: 210px;
+            overflow-y: auto;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark px-4">
+    <a class="navbar-brand fw-bold" href="/">台灣空拍飛手日誌</a>
+    <div class="ms-auto d-flex align-items-center gap-2">
+        <div th:if="${currentUser == null}">
+            <a href="/login" class="btn btn-outline-light btn-sm">登入</a>
+            <a href="/register" class="btn btn-primary btn-sm">註冊飛手帳號</a>
+        </div>
+        <div th:if="${currentUser != null}" class="d-flex align-items-center gap-3">
+            <span class="text-white">歡迎飛手 <strong th:text="${currentUser.pilotName}"></strong></span>
+            <form th:action="@{/logout}" method="post" class="m-0">
+                <button type="submit" class="btn btn-danger btn-sm">登出</button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+
+    <!-- 互動式空拍地圖（含地名搜尋 + 機型專屬抗風評估 + 即時風速 + 日出日落黃金時刻 + 民航局查詢） -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span class="fw-bold">台灣空拍飛點與即時氣象風速地圖</span>
+                <a href="https://drone.caa.gov.tw/" target="_blank" rel="noopener noreferrer"
+                   class="btn btn-warning btn-sm ms-2 fw-bold text-dark">
+                    開啟民航局官方空域系統
+                </a>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label for="weatherDroneSelect" class="small text-warning fw-bold mb-0">抗風評估機型：</label>
+                <select id="weatherDroneSelect" class="form-select form-select-sm" style="width: auto;">
+                    <option value="10.7" data-name="一般消費級 (10.7 m/s)">一般基準 (5級風 / 10.7 m/s)</option>
+                    <option th:each="d : ${myDrones}"
+                            th:value="${d.maxWindSpeed}"
+                            th:data-name="${d.modelName}"
+                            th:text="|我的機庫：${d.modelName} (${d.maxWindSpeed} m/s)|">
+                    </option>
+                    <option value="8.0" data-name="Neo / Neo 2">Neo / Neo 2 (8.0 m/s)</option>
+                    <option value="10.7" data-name="Mini 4 Pro / Air 3S">Mini 4 Pro / Air 3S (10.7 m/s)</option>
+                    <option value="12.0" data-name="Mavic 3 Pro">Mavic 3 Pro (12.0 m/s)</option>
+                </select>
+            </div>
+        </div>
+        <div class="card-body p-2">
+            <div class="map-wrapper">
+                <div class="map-search-box">
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="mapSearchInput" class="form-control"
+                               placeholder="🔍 輸入拍攝地（如高美濕地）或座標"
+                               onkeydown="if(event.key==='Enter') searchLocationOnMap()">
+                        <button class="btn btn-primary fw-bold" type="button" id="mapSearchBtn" onclick="searchLocationOnMap()">搜尋</button>
+                    </div>
+                    <div id="placeSearchResults" class="list-group small d-none"></div>
+                </div>
+                <div id="droneMap"></div>
+            </div>
+            <div class="bg-light px-3 py-2 mt-2 rounded border small text-muted d-flex flex-wrap justify-content-between gap-2">
+                <span>🔍 在右上角直接輸入<strong>地名或景點</strong>（或點擊地圖任一點），立即查看該地<strong>抗風燈號與日出日落黃金時刻</strong>！</span>
+                <span>點擊「複製座標並開啟民航局系統」貼上後即可查紅／黃／綠區</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 登入後顯示：我的機庫（可搜尋點選的 DJI 機型管理與架次統計） -->
+    <div th:if="${currentUser != null}" class="card shadow-sm mb-4">
+        <div class="card-header bg-secondary text-white fw-bold d-flex justify-content-between align-items-center">
+            <span>我的機庫（飛行器機型管理與執飛架次統計）</span>
+            <span class="small">共擁有 <strong th:text="${#lists.size(myDrones)}">0</strong> 台空拍機</span>
+        </div>
+        <div class="card-body">
+            <form th:action="@{/drones/add}" method="post" class="row g-2 align-items-end mb-3">
+                <div class="col-md-5">
+                    <label class="form-label small fw-bold">選擇或輸入 DJI 機型（免打 DJI）</label>
+                    <input type="text" id="droneModelInput" name="modelName" list="djiModelOptions"
+                           class="form-control form-control-sm"
+                           placeholder="點此直接選取，或輸入如 Mini、Neo、Mavic..."
+                           oninput="autoSelectWindSpeed(this.value)"
+                           autocomplete="off" required>
+                    <datalist id="djiModelOptions">
+                        <option value="Mini 4 Pro" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mini 3 Pro" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mini 3" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mini 4K" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mini 2 SE" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mini 2" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mavic Mini" data-wind="8.0">4 級風 (8.0 m/s)</option>
+                        <option value="Air 3S" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Air 3" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Air 2S" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mavic Air 2" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mavic 3 Pro" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Mavic 3 Classic" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Mavic 3" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Mavic 2 Pro" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Mavic 2 Zoom" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Neo 2" data-wind="8.0">4 級風 (8.0 m/s)</option>
+                        <option value="Neo" data-wind="8.0">4 級風 (8.0 m/s)</option>
+                        <option value="Flip" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Avata 2" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="Avata" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                        <option value="FPV" data-wind="12.0">6 級風 (12.0 m/s)</option>
+                        <option value="Inspire 3" data-wind="14.0">7 級風 (14.0 m/s)</option>
+                        <option value="Inspire 2" data-wind="10.7">5 級風 (10.7 m/s)</option>
+                    </datalist>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">最大抗風等級 / 風速（選機型自動帶入）</label>
+                    <select id="droneWindSelect" name="maxWindSpeed" class="form-select form-select-sm">
+                        <option value="8.0">4 級風 — 8.0 m/s（Neo / Neo 2 / Mavic Mini）</option>
+                        <option value="10.7" selected>5 級風 — 10.7 m/s（Mini 4 Pro / Avata 2）</option>
+                        <option value="12.0">6 級風 — 12.0 m/s（Air 3S / Mavic 3 Pro）</option>
+                        <option value="14.0">7 級風 — 14.0 m/s（Inspire 3）</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-dark btn-sm w-100">➕ 加入我的機庫</button>
+                </div>
+            </form>
+
+            <div th:if="${#lists.isEmpty(myDrones)}" class="text-muted small">
+                尚未登記任何空拍機，點選上方機型即可自動帶入官方抗風極限，並在發布日誌時標記！
+            </div>
+            <div class="row g-2" th:if="${!#lists.isEmpty(myDrones)}">
+                <div class="col-md-4" th:each="drone : ${myDrones}">
+                    <div class="border rounded p-2 bg-white d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold"><span th:text="${drone.modelName}"></span></div>
+                            <div class="small text-muted">最大抗風：<span th:text="${drone.maxWindSpeed}"></span> m/s</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary rounded-pill">
+                                已飛 <span th:text="${flightCounts != null ? flightCounts[drone.id] : 0}">0</span> 趟
+                            </span>
+                            <form th:action="@{/drones/delete/{id}(id=${drone.id})}" method="post" class="m-0"
+                                  onsubmit="return confirm('確定要從機庫移除這台空拍機嗎？');">
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-1" title="移除機型">✕</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 登入後顯示：發布飛行日誌區塊 -->
+    <div th:if="${currentUser != null}" class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">🎬 分享新的空拍作品與飛行日誌</div>
+        <div class="card-body">
+            <form th:action="@{/logs/create}" method="post" enctype="multipart/form-data">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">拍攝地點名稱</label>
+                        <input type="text" id="locationNameInput" name="locationName" class="form-control" placeholder="例如：台中高美濕地、日月潭" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">執飛機型（從我的機庫選擇）</label>
+                        <select name="droneId" class="form-select">
+                            <option value="">-- 未指定機型 --</option>
+                            <option th:each="d : ${myDrones}"
+                                    th:value="${d.id}"
+                                    th:text="|${d.modelName}|">
+                            </option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">上傳空拍照片或影片（MP4 / MOV / JPG）</label>
+                        <input type="file" name="mediaFile" class="form-control" accept="image/*,video/*" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">緯度 Latitude（搜尋或點擊上方地圖自動填入）</label>
+                        <input type="number" step="any" id="latInput" name="latitude" class="form-control" placeholder="搜尋或點擊上方地圖選點自動填入">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">經度 Longitude（搜尋或點擊上方地圖自動填入）</label>
+                        <input type="number" step="any" id="lngInput" name="longitude" class="form-control" placeholder="搜尋或點擊上方地圖選點自動填入">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">飛行心得與拍攝建議</label>
+                        <textarea id="descriptionInput" name="description" class="form-control" rows="2" placeholder="分享當時的空域狀況、風況或拍攝技巧..." required></textarea>
+                    </div>
+                    <div class="col-12 text-end">
+                        <button type="submit" class="btn btn-success">發布日誌並標記到地圖</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 未登入提示 -->
+    <div th:if="${currentUser == null}" class="alert alert-info text-center">
+        想管理你的空拍機庫、收藏私房飛點並分享作品嗎？請先 <a href="/login" class="alert-link">登入</a> 或 <a href="/register" class="alert-link">免費註冊飛手帳號</a>！
+    </div>
+
+    <!-- 飛點篩選器與「我的私房收藏」切換列 -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h4 class="fw-bold mb-0">最新空拍飛行日誌</h4>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="text" id="filterKeyword" class="form-control form-control-sm" style="width: 210px;"
+                   placeholder="🔍 搜尋地點、心得或飛手..." oninput="applyFilters()">
+
+            <select id="filterDroneModel" class="form-select form-select-sm" style="width: auto;" onchange="applyFilters()">
+                <option value="">全部機型</option>
+                <option th:each="modelName : ${usedDroneModels}"
+                        th:value="${modelName}"
+                        th:text="${modelName}">
+                </option>
+            </select>
+
+            <div th:if="${currentUser != null}" class="form-check form-switch ms-1 mb-0">
+                <input class="form-check-input" type="checkbox" id="filterFavoritesOnly" onchange="applyFilters()">
+                <label class="form-check-label small fw-bold text-warning-emphasis" for="filterFavoritesOnly">
+                    只看我的私房收藏 (<span th:text="${favoriteLogIds != null ? #sets.size(favoriteLogIds) : 0}">0</span>)
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- 篩選後無結果提示 -->
+    <div id="noFilterMatchAlert" class="alert alert-secondary text-center d-none">
+        找不到符合篩選條件的飛行日誌，試著放寬關鍵字或切換回「全部機型」！
+    </div>
+
+    <!-- 所有飛手的作品動態牆 -->
+    <div class="row g-4 mb-5" id="logsContainer">
+        <div th:if="${#lists.isEmpty(logs)}" class="col-12 text-center text-muted py-5">
+            目前還沒有飛行日誌，快來搶頭香上傳第一支空拍作品吧！
+        </div>
+        <div class="col-md-4 log-card-item"
+             th:each="log : ${logs}"
+             th:data-id="${log.id}"
+             th:data-location="${log.locationName}"
+             th:data-desc="${log.description}"
+             th:data-pilot="${log.author != null ? log.author.pilotName : '匿名飛手'}"
+             th:data-drone="${log.drone != null ? log.drone.modelName : ''}"
+             th:data-favorited="${favoriteLogIds != null and #sets.contains(favoriteLogIds, log.id)}">
+            <div class="card h-100 shadow-sm">
+                <img th:if="${log.mediaUrl != null and log.mediaType == 'IMAGE'}"
+                     th:src="${log.mediaUrl}" class="card-img-top" style="height: 220px; object-fit: cover;" alt="空拍作品">
+                <video th:if="${log.mediaUrl != null and log.mediaType == 'VIDEO'}"
+                       th:src="${log.mediaUrl}" class="card-img-top bg-dark" style="height: 220px; object-fit: cover;" controls muted></video>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <h5 class="card-title fw-bold mb-0">📍 <span th:text="${log.locationName}"></span></h5>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <span th:if="${log.drone != null}" class="badge bg-dark text-warning text-nowrap">
+                                <span th:text="${log.drone.modelName}"></span>
+                            </span>
+                            <form th:if="${currentUser != null}"
+                                  th:action="@{/logs/favorite/{id}(id=${log.id})}" method="post" class="m-0">
+                                <button type="submit"
+                                        th:classappend="${favoriteLogIds != null and #sets.contains(favoriteLogIds, log.id)} ? 'btn-warning text-dark' : 'btn-outline-warning text-dark'"
+                                        class="btn btn-sm py-0 px-2 fw-bold text-nowrap"
+                                        th:title="${favoriteLogIds != null and #sets.contains(favoriteLogIds, log.id)} ? '取消私房收藏' : '加入我的私房收藏'">
+                                    <span th:text="${favoriteLogIds != null and #sets.contains(favoriteLogIds, log.id)} ? '★ 已收藏' : '☆ 收藏'"></span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    <p class="small text-primary mb-1" th:if="${log.latitude != null and log.longitude != null}">
+                        座標：<span th:text="${#numbers.formatDecimal(log.latitude, 1, 4)}"></span>,
+                        <span th:text="${#numbers.formatDecimal(log.longitude, 1, 4)}"></span>
+                        <a href="#droneMap" class="ms-2 text-decoration-none"
+                           th:onclick="|focusOnMap(${log.latitude}, ${log.longitude});|">在地圖檢視</a>
+                    </p>
+                    <p class="card-text" th:text="${log.description}"></p>
+                </div>
+                <div class="card-footer bg-white d-flex justify-content-between align-items-center text-muted small gap-2">
+                    <div class="text-truncate">
+                        <span><strong th:text="${log.author != null ? log.author.pilotName : '匿名飛手'}"></strong></span>
+                        <span class="ms-2" th:if="${log.createdAt != null}" th:text="${#temporals.format(log.createdAt, 'MM-dd HH:mm')}"></span>
+                    </div>
+                    <div th:if="${currentUser != null and log.author != null and log.author.id == currentUser.id}" class="d-flex gap-1 flex-shrink-0">
+                        <a th:href="@{/logs/edit/{id}(id=${log.id})}" class="btn btn-outline-primary btn-sm py-0 px-2 text-nowrap">編輯</a>
+                        <form th:action="@{/logs/delete/{id}(id=${log.id})}" method="post" class="m-0"
+                              onsubmit="return confirm('確定要永久刪除這筆飛行日誌與影音檔案嗎？');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 text-nowrap">刪除</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script th:inline="javascript">
+    function autoSelectWindSpeed(selectedModel) {
+        const datalist = document.getElementById('djiModelOptions');
+        const windSelect = document.getElementById('droneWindSelect');
+        if (!datalist || !windSelect) return;
+
+        const normalized = selectedModel.trim().toLowerCase();
+        for (const opt of datalist.options) {
+            if (opt.value.toLowerCase() === normalized) {
+                const wind = opt.getAttribute('data-wind');
+                if (wind) {
+                    windSelect.value = wind;
+                }
+                break;
+            }
+        }
+    }
+
+    const map = L.map('droneMap').setView([23.75, 120.95], 8);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap 台灣空拍飛手圖資'
+    }).addTo(map);
+
+    const searchBoxEl = document.querySelector('.map-search-box');
+    L.DomEvent.disableClickPropagation(searchBoxEl);
+    L.DomEvent.disableScrollPropagation(searchBoxEl);
+
+    let selectedMarker = null;
+
+    function copyAndOpenCaa(lat, lng) {
+        const coordText = `${lat}, ${lng}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(coordText).catch(() => {});
+        }
+        window.open('https://drone.caa.gov.tw/', '_blank', 'noopener,noreferrer');
+    }
+
+    function fillWeatherToForm(weatherSummary) {
+        const descInput = document.getElementById('descriptionInput');
+        if (descInput) {
+            const prefix = `【飛行氣象】${weatherSummary}\n`;
+            if (!descInput.value.includes('【飛行氣象】')) {
+                descInput.value = prefix + descInput.value;
+            }
+            descInput.focus();
+        } else {
+            alert('請先登入飛手帳號，即可將氣象紀錄帶入發文表單！');
+        }
+    }
+
+    function formatOffsetTime(isoString, offsetMinutes) {
+        const date = new Date(isoString);
+        date.setMinutes(date.getMinutes() + offsetMinutes);
+        const hh = String(date.getHours()).padStart(2, '0');
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        return `${hh}:${mm}`;
+    }
+
+    async function selectLocation(latlng, placeTitle = '') {
+        const lat = Number(latlng.lat).toFixed(6);
+        const lng = Number(latlng.lng).toFixed(6);
+
+        const latInput = document.getElementById('latInput');
+        const lngInput = document.getElementById('lngInput');
+        if (latInput && lngInput) {
+            latInput.value = lat;
+            lngInput.value = lng;
+        }
+
+        const locNameInput = document.getElementById('locationNameInput');
+        if (placeTitle && locNameInput && !locNameInput.value.trim()) {
+            locNameInput.value = placeTitle;
+        }
+
+        const droneSelect = document.getElementById('weatherDroneSelect');
+        const maxWind = parseFloat(droneSelect.value);
+        const droneName = droneSelect.options[droneSelect.selectedIndex].getAttribute('data-name');
+
+        if (selectedMarker) {
+            map.removeLayer(selectedMarker);
+        }
+
+        const headerTitle = placeTitle ? `📍 ${placeTitle}` : '📍 已選取座標點';
+
+        selectedMarker = L.marker([lat, lng]).addTo(map)
+            .bindPopup(`
+                <div style="min-width:255px;">
+                    <strong>${headerTitle}</strong><br>
+                    <div class="small mt-1">緯度：<code>${lat}</code> ｜ 經度：<code>${lng}</code></div>
+                    <div class="my-2 p-2 bg-light rounded border small text-center">
+                        正在評估 <strong>${droneName}</strong> 抗風與日照時刻...
+                    </div>
+                    <button type="button" onclick="copyAndOpenCaa('${lat}', '${lng}')"
+                            class="btn btn-sm btn-warning text-dark fw-bold w-100">
+                        複製座標並開啟民航局系統
+                    </button>
+                </div>
+            `)
+            .openPopup();
+
+        try {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&wind_speed_unit=ms`;
+            const response = await fetch(url);
+            const data = await response.json();
+            const current = data.current;
+
+            const temp = current.temperature_2m;
+            const windSpeed = current.wind_speed_10m;
+            const windGusts = current.wind_gusts_10m;
+            const rain = current.precipitation;
+
+            const sunriseRaw = data.daily.sunrise[0];
+            const sunsetRaw = data.daily.sunset[0];
+            const sunriseTime = formatOffsetTime(sunriseRaw, 0);
+            const sunsetTime = formatOffsetTime(sunsetRaw, 0);
+            const morningGolden = `${formatOffsetTime(sunriseRaw, -20)} ~ ${formatOffsetTime(sunriseRaw, 45)}`;
+            const eveningGolden = `${formatOffsetTime(sunsetRaw, -45)} ~ ${formatOffsetTime(sunsetRaw, 20)}`;
+
+            let statusBadge = `<span class="badge bg-success">🟢 ${droneName} 可穩定飛行</span>`;
+            if (rain > 0) {
+                statusBadge = `<span class="badge bg-danger">🔴 現場降雨中，禁止起飛</span>`;
+            } else if (windSpeed >= maxWind || windGusts > maxWind * 1.15) {
+                statusBadge = `<span class="badge bg-danger">🔴 超過 ${droneName} 抗風極限 (${maxWind} m/s)</span>`;
+            } else if (windSpeed >= maxWind * 0.7 || windGusts >= maxWind) {
+                statusBadge = `<span class="badge bg-warning text-dark">🟡 接近 ${droneName} 抗風上限，注意返航</span>`;
+            }
+
+            const weatherSummary = `氣溫 ${temp}°C，風速 ${windSpeed} m/s（陣風 ${windGusts} m/s），日出 ${sunriseTime} / 日落 ${sunsetTime}`;
+
+            selectedMarker.setPopupContent(`
+                <div style="min-width:270px;">
+                    <div class="mb-1">${statusBadge}</div>
+                    ${placeTitle ? `<div class="fw-bold small">📍 ${placeTitle}</div>` : ''}
+                    <div class="small text-muted">緯度：<code>${lat}</code> ｜ 經度：<code>${lng}</code></div>
+                    <div class="my-2 p-2 bg-light rounded border small">
+                        <div>評估機型：<strong>${droneName}</strong>（極限 ${maxWind} m/s）</div>
+                        <div>氣溫：<strong>${temp} °C</strong> ｜ 降雨：<strong>${rain} mm</strong></div>
+                        <div>風速：<strong>${windSpeed} m/s</strong>（陣風 <strong>${windGusts} m/s</strong>）</div>
+                        <hr class="my-1">
+                        <div>今日日出：<strong>${sunriseTime}</strong>（黃金光 ${morningGolden}）</div>
+                        <div>今日日落：<strong>${sunsetTime}</strong>（黃金光 ${eveningGolden}）</div>
+                        <button type="button" onclick="fillWeatherToForm('${weatherSummary}')"
+                                class="btn btn-link btn-sm p-0 mt-1 text-decoration-none">
+                            將此風況與日照帶入日誌心得
+                        </button>
+                    </div>
+                    <button type="button" onclick="copyAndOpenCaa('${lat}', '${lng}')"
+                            class="btn btn-sm btn-warning text-dark fw-bold w-100">
+                        複製座標並開啟民航局系統
+                    </button>
+                </div>
+            `);
+        } catch (error) {
+            console.error('氣象資料取得失敗:', error);
+        }
+    }
+
+    map.on('click', function(e) {
+        document.getElementById('placeSearchResults').classList.add('d-none');
+        selectLocation(e.latlng);
+    });
+
+    async function searchLocationOnMap() {
+        const query = document.getElementById('mapSearchInput').value.trim();
+        const resultsBox = document.getElementById('placeSearchResults');
+        const searchBtn = document.getElementById('mapSearchBtn');
+
+        if (!query) return;
+
+        const coordMatch = query.match(/^(-?\d+(\.\d+)?)\s*[,，\s]\s*(-?\d+(\.\d+)?)$/);
+        if (coordMatch) {
+            resultsBox.classList.add('d-none');
+            const lat = parseFloat(coordMatch[1]);
+            const lng = parseFloat(coordMatch[3]);
+            map.setView([lat, lng], 15);
+            selectLocation({ lat: lat, lng: lng });
+            return;
+        }
+
+        searchBtn.disabled = true;
+        searchBtn.textContent = '搜尋中...';
+        resultsBox.innerHTML = '';
+        resultsBox.classList.add('d-none');
+
+        try {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=tw&accept-language=zh-TW&limit=5`;
+            const res = await fetch(url);
+            const places = await res.json();
+
+            if (!places || places.length === 0) {
+                alert(`找不到「${query}」，建議輸入更完整的地標或縣市名稱（例如：台中高美濕地、南投日月潭）。`);
+                return;
+            }
+
+            if (places.length === 1) {
+                const p = places[0];
+                const shortName = p.display_name.split(',')[0];
+                const lat = parseFloat(p.lat);
+                const lng = parseFloat(p.lon);
+                map.setView([lat, lng], 15);
+                selectLocation({ lat: lat, lng: lng }, shortName);
+            } else {
+                places.forEach(p => {
+                    const shortName = p.display_name.split(',')[0];
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = 'list-group-item list-group-item-action py-1 px-2 text-start';
+                    item.innerHTML = `<div class="fw-bold">📍 ${shortName}</div><div class="text-muted text-truncate" style="font-size:11px;">${p.display_name}</div>`;
+                    item.onclick = () => {
+                        resultsBox.classList.add('d-none');
+                        const lat = parseFloat(p.lat);
+                        const lng = parseFloat(p.lon);
+                        map.setView([lat, lng], 15);
+                        selectLocation({ lat: lat, lng: lng }, shortName);
+                    };
+                    resultsBox.appendChild(item);
+                });
+                resultsBox.classList.remove('d-none');
+            }
+        } catch (err) {
+            console.error('地點搜尋失敗:', err);
+            alert('地點搜尋服務暫時無法連線，請稍後再試或直接點擊地圖選點。');
+        } finally {
+            searchBtn.disabled = false;
+            searchBtn.textContent = '搜尋';
+        }
+    }
+
+    const savedLogs = /*[[${logs}]]*/ [];
+    const favoriteLogIds = new Set(/*[[${favoriteLogIds}]]*/ []);
+    const logMarkersMap = {};
+
+    savedLogs.forEach(log => {
+        if (log.latitude && log.longitude) {
+            let mediaPreview = '';
+            if (log.mediaUrl && log.mediaType === 'IMAGE') {
+                mediaPreview = `<img src="${log.mediaUrl}" style="width:100%; height:110px; object-fit:cover; border-radius:6px; margin-top:6px;">`;
+            } else if (log.mediaUrl && log.mediaType === 'VIDEO') {
+                mediaPreview = `<video src="${log.mediaUrl}" style="width:100%; height:110px; object-fit:cover; border-radius:6px; margin-top:6px;" muted controls></video>`;
+            }
+            const droneTag = log.drone ? `<div class="small text-primary fw-bold">機型：${log.drone.modelName}</div>` : '';
+            const favStar = favoriteLogIds.has(log.id) ? '★ ' : '';
+
+            const marker = L.marker([log.latitude, log.longitude]).addTo(map)
+                .bindPopup(`
+                    <div style="width:215px;">
+                        <strong>${favStar}📍 ${log.locationName}</strong><br>
+                        <small class="text-muted">飛手：${log.author ? log.author.pilotName : '匿名飛手'}</small>
+                        ${droneTag}
+                        ${mediaPreview}
+                        <p style="font-size:12px; margin-top:6px; margin-bottom:6px;">${log.description}</p>
+                        <button type="button" onclick="copyAndOpenCaa('${log.latitude}', '${log.longitude}')"
+                                class="btn btn-sm btn-outline-secondary w-100" style="font-size:11px;">
+                            複製此飛點座標查民航局空域
+                        </button>
+                    </div>
+                `);
+            logMarkersMap[log.id] = marker;
+        }
+    });
+
+    function focusOnMap(lat, lng) {
+        map.setView([lat, lng], 15);
+        Object.values(logMarkersMap).forEach(marker => {
+            const pos = marker.getLatLng();
+            if (Math.abs(pos.lat - lat) < 0.0001 && Math.abs(pos.lng - lng) < 0.0001) {
+                marker.openPopup();
+            }
+        });
+    }
+
+    function applyFilters() {
+        const keyword = document.getElementById('filterKeyword').value.trim().toLowerCase();
+        const selectedDrone = document.getElementById('filterDroneModel').value;
+        const favCheckbox = document.getElementById('filterFavoritesOnly');
+        const favOnly = favCheckbox ? favCheckbox.checked : false;
+
+        const cards = document.querySelectorAll('.log-card-item');
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const logId = Number(card.getAttribute('data-id'));
+            const location = (card.getAttribute('data-location') || '').toLowerCase();
+            const desc = (card.getAttribute('data-desc') || '').toLowerCase();
+            const pilot = (card.getAttribute('data-pilot') || '').toLowerCase();
+            const drone = card.getAttribute('data-drone') || '';
+            const isFavorited = card.getAttribute('data-favorited') === 'true';
+
+            const matchesKeyword = !keyword || location.includes(keyword) || desc.includes(keyword) || pilot.includes(keyword);
+            const matchesDrone = !selectedDrone || drone === selectedDrone;
+            const matchesFav = !favOnly || isFavorited;
+
+            const isVisible = matchesKeyword && matchesDrone && matchesFav;
+
+            if (isVisible) {
+                card.classList.remove('d-none');
+                visibleCount++;
+                if (logMarkersMap[logId] && !map.hasLayer(logMarkersMap[logId])) {
+                    logMarkersMap[logId].addTo(map);
+                }
+            } else {
+                card.classList.add('d-none');
+                if (logMarkersMap[logId] && map.hasLayer(logMarkersMap[logId])) {
+                    map.removeLayer(logMarkersMap[logId]);
+                }
+            }
+        });
+
+        const noMatchAlert = document.getElementById('noFilterMatchAlert');
+        if (cards.length > 0 && visibleCount === 0) {
+            noMatchAlert.classList.remove('d-none');
+        } else {
+            noMatchAlert.classList.add('d-none');
+        }
+    }
+</script>
+
+</body>
+</html>
