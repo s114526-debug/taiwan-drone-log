@@ -12,9 +12,12 @@ import java.util.Set;
 @Entity
 @Table(name = "users")
 @Data
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class User {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @EqualsAndHashCode.Include
     private Long id;
 
     @Column(unique = true, nullable = false)
@@ -23,9 +26,10 @@ public class User {
     @Column(nullable = false)
     private String password;
 
+    @Column(nullable = false)
     private String pilotName;
 
-    @ManyToMany
+    @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
         name = "user_favorite_logs",
         joinColumns = @JoinColumn(name = "user_id"),
@@ -33,6 +37,5 @@ public class User {
     )
     @JsonIgnore
     @ToString.Exclude
-    @EqualsAndHashCode.Exclude
     private Set<FlightLog> favoriteLogs = new HashSet<>();
 }

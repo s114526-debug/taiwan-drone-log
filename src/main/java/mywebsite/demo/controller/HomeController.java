@@ -35,7 +35,6 @@ public class HomeController {
         List<FlightLog> logs = flightLogRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"));
         model.addAttribute("logs", logs);
 
-        // 整理所有日誌中使用過的機型（供篩選下拉選單使用）
         List<String> usedDroneModels = logs.stream()
                 .map(FlightLog::getDrone)
                 .filter(Objects::nonNull)
@@ -66,16 +65,25 @@ public class HomeController {
                         .map(FlightLog::getId)
                         .collect(Collectors.toSet());
                 model.addAttribute("favoriteLogIds", favoriteLogIds);
+
+                Set<Long> likedLogIds = logs.stream()
+                        .filter(l -> l.getLikedByUsers() != null &&
+                                l.getLikedByUsers().stream().anyMatch(u -> u.getId().equals(currentUser.getId())))
+                        .map(FlightLog::getId)
+                        .collect(Collectors.toSet());
+                model.addAttribute("likedLogIds", likedLogIds);
             } else {
                 model.addAttribute("myDrones", Collections.emptyList());
                 model.addAttribute("flightCounts", Collections.emptyMap());
                 model.addAttribute("favoriteLogIds", Collections.emptySet());
+                model.addAttribute("likedLogIds", Collections.emptySet());
             }
         } else {
             model.addAttribute("currentUser", null);
             model.addAttribute("myDrones", Collections.emptyList());
             model.addAttribute("flightCounts", Collections.emptyMap());
             model.addAttribute("favoriteLogIds", Collections.emptySet());
+            model.addAttribute("likedLogIds", Collections.emptySet());
         }
 
         return "index";
