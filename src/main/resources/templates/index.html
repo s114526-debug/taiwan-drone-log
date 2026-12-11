@@ -216,7 +216,7 @@
 
     <!-- 登入後顯示：發布飛行日誌區塊 -->
     <div th:if="${currentUser != null}" class="card shadow-sm mb-4">
-        <div class="card-header bg-primary text-white fw-bold">🎬 分享新的空拍作品與飛行日誌</div>
+        <div class="card-header bg-primary text-white fw-bold">分享新的空拍作品與飛行日誌</div>
         <div class="card-body">
             <form th:action="@{/logs/create}" method="post" enctype="multipart/form-data">
                 <div class="row g-3">
@@ -345,11 +345,11 @@
                             th:onclick="|toggleLikeAjax(${log.id}, this)|"
                             th:classappend="${likedLogIds != null and #sets.contains(likedLogIds, log.id)} ? 'btn-primary' : 'btn-outline-primary'"
                             class="btn btn-sm py-0 px-2 text-nowrap">
-                        👍 實用 (<span class="like-count" th:text="${log.likedByUsers != null ? #sets.size(log.likedByUsers) : 0}">0</span>)
+                        👍(<span class="like-count" th:text="${log.likedByUsers != null ? #sets.size(log.likedByUsers) : 0}">0</span>)
                     </button>
                     <a th:if="${currentUser == null}" href="/login"
                        class="btn btn-outline-secondary btn-sm py-0 px-2 text-nowrap" title="登入後即可推薦">
-                        👍 實用 (<span th:text="${log.likedByUsers != null ? #sets.size(log.likedByUsers) : 0}">0</span>)
+                        👍(<span th:text="${log.likedByUsers != null ? #sets.size(log.likedByUsers) : 0}">0</span>)
                     </a>
 
                     <button type="button"
