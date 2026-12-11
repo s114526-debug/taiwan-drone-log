@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>台灣空拍飛手平台</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -35,6 +36,36 @@
             max-height: 175px;
             overflow-y: auto;
         }
+        /* 手機版自適應排版 */
+@media (max-width: 768px) {
+  body {
+    font-size: 16px;
+  }
+  .container, .main-content, header {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    box-sizing: border-box;
+  }
+  /* 讓原本並排的表單欄位、機庫設定、卡片列表在手機上自動改為上下單欄排列 */
+  .form-row, .grid, .cards-grid, [style*="display: flex"], [style*="display: grid"] {
+    flex-direction: column !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  /* 讓輸入框、下拉選單與按鈕撐滿手機寬度且好點擊（防止 iOS 自動放大畫面） */
+  input, select, textarea, button {
+    width: 100% !important;
+    max-width: 100% !important;
+    font-size: 16px !important;
+    box-sizing: border-box;
+  }
+  /* 地圖高度在手機上調整為適中高度，保留上下滑動空間 */
+  #map {
+    height: 300px !important;
+  }
+}
     </style>
 </head>
 <body class="bg-light">
