@@ -12,7 +12,7 @@
   body {
     margin: 0;
     padding: 20px 16px;
-    background-color: #f4f6f9; /* 與註冊頁一致的淡灰底色 */
+    background-color: #f4f6f9;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -21,18 +21,19 @@
     color: #333;
   }
 
-  /* 清除 form 多餘的外框與陰影，避免雙層卡片 */
-  form {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    padding: 0;
-    margin: 0;
-    width: 100%;
+  /* 清除外層容器與 form 的白底、邊框、陰影，只保留最裡面那一張卡片 */
+  .container, form {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 400px !important;
   }
 
-  /* 單一白色卡片容器 + 柔和陰影 */
-  .login-card, .card, .container {
+  /* 只針對內層卡片加上白底與陰影 */
+  .login-card, .card, .auth-box, .login-box {
     background-color: #ffffff;
     width: 100%;
     max-width: 400px;
@@ -46,7 +47,7 @@
   h1, h2, h3 {
     margin: -24px -22px 20px -22px;
     padding: 16px;
-    background-color: #0d6efd; /* 註冊頁同款亮藍色 */
+    background-color: #0d6efd;
     color: #ffffff;
     text-align: center;
     font-size: 18px;
@@ -70,7 +71,7 @@
     margin-bottom: 16px;
     border: 1px solid #ced4da;
     border-radius: 6px;
-    font-size: 16px; /* 防止 iPhone 點擊自動放大 */
+    font-size: 16px;
     outline: none;
     transition: border-color 0.2s;
   }
@@ -80,7 +81,7 @@
     border-color: #0d6efd;
   }
 
-  /* 登入按鈕（註冊頁同款綠色） */
+  /* 登入按鈕（綠色） */
   button, input[type="submit"], .btn {
     width: 100%;
     padding: 12px;
@@ -98,7 +99,7 @@
     background-color: #157347;
   }
 
-  /* 底部連結區 */
+  /* 底部連結區置中 */
   body p, .links {
     text-align: center;
     font-size: 14px;
