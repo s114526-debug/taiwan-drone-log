@@ -21,8 +21,18 @@
     color: #333;
   }
 
-  /* 白色卡片容器 + 柔和陰影 */
-  .login-card, .card, .container, form {
+  /* 清除 form 多餘的外框與陰影，避免雙層卡片 */
+  form {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+  }
+
+  /* 單一白色卡片容器 + 柔和陰影 */
+  .login-card, .card, .container {
     background-color: #ffffff;
     width: 100%;
     max-width: 400px;
@@ -70,7 +80,7 @@
     border-color: #0d6efd;
   }
 
-  /* 登入按鈕（註冊頁同款綠色，若想維持藍色可改 #0d6efd） */
+  /* 登入按鈕（註冊頁同款綠色） */
   button, input[type="submit"], .btn {
     width: 100%;
     padding: 12px;
@@ -89,7 +99,7 @@
   }
 
   /* 底部連結區 */
-  p, .links {
+  body p, .links {
     text-align: center;
     font-size: 14px;
     color: #666;
