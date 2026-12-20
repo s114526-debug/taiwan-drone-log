@@ -4,37 +4,105 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-  /* 登入頁面手機版自適應排版 */
-  @media (max-width: 768px) {
-    body {
-      padding: 16px !important;
-      margin: 0 !important;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      box-sizing: border-box;
-      font-size: 16px;
-    }
+  * {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
 
-    form, .login-container, .card, .container, .auth-box {
-      width: 100% !important;
-      max-width: 400px !important;
-      padding: 24px 20px !important;
-      margin: 0 auto !important;
-      box-sizing: border-box !important;
-    }
+  body {
+    margin: 0;
+    padding: 20px 16px;
+    background-color: #f4f6f9; /* 與註冊頁一致的淡灰底色 */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    color: #333;
+  }
 
-    input[type="text"],
-    input[type="password"],
-    input[type="email"],
-    button,
-    .btn {
-      width: 100% !important;
-      font-size: 16px !important;
-      padding: 12px !important;
-      box-sizing: border-box !important;
-    }
+  /* 白色卡片容器 + 柔和陰影 */
+  .login-card, .card, .container, form {
+    background-color: #ffffff;
+    width: 100%;
+    max-width: 400px;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+    padding: 24px 22px;
+  }
+
+  /* 標題（藍色頂部橫條風格） */
+  h1, h2, h3 {
+    margin: -24px -22px 20px -22px;
+    padding: 16px;
+    background-color: #0d6efd; /* 註冊頁同款亮藍色 */
+    color: #ffffff;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  /* 欄位標籤 */
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #444;
+  }
+
+  /* 輸入框 */
+  input[type="text"],
+  input[type="password"] {
+    width: 100%;
+    padding: 11px 12px;
+    margin-bottom: 16px;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    font-size: 16px; /* 防止 iPhone 點擊自動放大 */
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input[type="text"]:focus,
+  input[type="password"]:focus {
+    border-color: #0d6efd;
+  }
+
+  /* 登入按鈕（註冊頁同款綠色，若想維持藍色可改 #0d6efd） */
+  button, input[type="submit"], .btn {
+    width: 100%;
+    padding: 12px;
+    background-color: #198754;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+
+  button:hover, input[type="submit"]:hover, .btn:hover {
+    background-color: #157347;
+  }
+
+  /* 底部連結區 */
+  p, .links {
+    text-align: center;
+    font-size: 14px;
+    color: #666;
+    margin: 14px 0 0 0;
+  }
+
+  a {
+    color: #0d6efd;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
   }
 </style>
 </head>
